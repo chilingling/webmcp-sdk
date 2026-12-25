@@ -1,0 +1,87 @@
+name: Windows install verify (temporary)
+on:
+  push:
+    branches: ['ci/windows-install']
+permissions:
+  contents: read
+concurrency:
+  group: windows-install-verify
+  cancel-in-progress: true
+jobs:
+  unit:
+    name: unit ${{ matrix.src }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, src: head }
+          - { os: windows-11-arm, src: head }
+          - { os: windows-latest, src: base }
+          - { os: ubuntu-latest, src: head }
+          - { os: macos-latest, src: head }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, fetch-depth: 0 }
+      # 用改动前的源码运行新用例，确认「复现」用例会失败
+      - if: matrix.src == 'base'
+        shell: bash
+        run: git checkout 4790b085 -- packages/webmcp-cli/src
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: pnpm i --no-frozen-lockfile
+      - run: pnpm -F @opentiny/webmcp-cli test
+      - if: matrix.os == 'ubuntu-latest'
+        run: cd packages/webmcp-cli && pnpm exec tsc --noEmit -p .
+  pack:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: pnpm i --no-frozen-lockfile
+      - name: Pack two versions
+        run: |
+          mkdir -p $PWD/tgz
+          cd packages/webmcp-cli
+          for v in 0.2.0-verify.1 0.2.0-verify.2; do
+            npm pkg set version=$v
+            pnpm build
+            pnpm pack --pack-destination ../../tgz
+          done
+      - uses: actions/upload-artifact@v4
+        with: { name: tgz, path: tgz }
+  e2e:
+    name: e2e ${{ matrix.task }} (${{ matrix.os }})
+    needs: pack
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, task: chrome }
+          - { os: windows-2025, task: msedge }
+          - { os: windows-11-arm, task: msedge }
+          - { os: windows-2025, task: user }
+    env:
+      TASK: ${{ matrix.task }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with: { name: tgz, path: tgz }
+      - shell: pwsh
+        run: ./e2e/run.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: results-${{ matrix.task }}-${{ matrix.os }}
+          path: C:\poc\results
