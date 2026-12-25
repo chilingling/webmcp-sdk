@@ -13,10 +13,16 @@ concurrency:
 
 jobs:
   poc:
+    name: ${{ matrix.task }}
     runs-on: windows-2025
-    timeout-minutes: 40
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        task: [wrapper, browser-chromium, browser-chrome, browser-msedge, user-flow, user-pipe]
     env:
       CLI_VERSION: 0.2.0-rc.1
+      TASK: ${{ matrix.task }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -27,20 +33,18 @@ jobs:
       - name: Prepare tools and test users
         shell: pwsh
         run: ./poc/setup.ps1
-      - name: Wrapper matrix (cmd.exe, no browser)
-        if: always()
+      - name: Wrapper matrix and shell observations
+        if: matrix.task == 'wrapper'
         shell: pwsh
-        run: node C:\poc\src\matrix.mjs
-      - name: Windows shell observations
-        if: always()
-        shell: pwsh
-        run: node C:\poc\src\observe.mjs
+        run: |
+          node C:\poc\src\matrix.mjs
+          node C:\poc\src\observe.mjs
       - name: Browser flow as runner admin
-        if: always()
+        if: startsWith(matrix.task, 'browser-')
         shell: pwsh
-        run: node C:\poc\src\browser.mjs admin chromium,chrome,msedge
-      - name: Browser flow and pipe access as standard users
-        if: always()
+        run: node C:\poc\src\browser.mjs "admin-$($env:TASK.Substring(8))" $env:TASK.Substring(8)
+      - name: Standard users
+        if: startsWith(matrix.task, 'user-')
         shell: pwsh
         run: ./poc/users.ps1
       - name: Summary
@@ -50,6 +54,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: poc-results
+          name: results-${{ matrix.task }}
           path: C:\poc\results
           retention-days: 14

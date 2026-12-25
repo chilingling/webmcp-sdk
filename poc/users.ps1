@@ -7,8 +7,14 @@ function Start-As([string]$user, [string]$log, [string[]]$nodeArgs) {
   Start-Process -FilePath $node -ArgumentList $nodeArgs -Credential $cred -LoadUserProfile -WorkingDirectory 'C:\poc' -PassThru `
     -RedirectStandardOutput "C:\poc\results\$log.log" -RedirectStandardError "C:\poc\results\$log.err.log"
 }
-$owner = Start-As '张三' 'user-zhangsan' @("$src\browser.mjs", 'zhangsan', 'chromium', 'chromium')
-$deadline = (Get-Date).AddMinutes(12)
+if ($env:TASK -eq 'user-flow') {
+  $flow = Start-As '张三' 'user-zhangsan' @("$src\browser.mjs", 'zhangsan', 'chromium')
+  if (-not $flow.WaitForExit(600000)) { $flow.Kill() }
+  Get-ChildItem C:\poc\results\*.log | ForEach-Object { Write-Host "===== $($_.Name)"; Get-Content $_ -Encoding utf8 }
+  exit 0
+}
+$owner = Start-As '张三' 'pipe-owner' @("$src\browser.mjs", 'zhangsan-hold', 'none', 'chromium')
+$deadline = (Get-Date).AddMinutes(5)
 while (-not (Test-Path "$share\pipe.json") -and -not $owner.HasExited -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
 if (Test-Path "$share\pipe.json") {
   $probe = Start-As 'otheruser' 'probe-otheruser' @("$src\probe.mjs", 'otheruser', 'denied')

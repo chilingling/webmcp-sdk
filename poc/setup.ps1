@@ -7,7 +7,8 @@ Copy-Item -Recurse -Force "$PSScriptRoot\*" "$root\src"
 $nodeDir = Split-Path (Get-Command node.exe).Source
 Copy-Item -Recurse -Force $nodeDir "$root\节点 Node"
 
-# 浏览器放在所有用户可读的位置
+# 浏览器放在所有用户可读的位置；只有用到 Playwright Chromium 的任务才下载
+if ($env:TASK -in 'browser-chromium', 'user-flow', 'user-pipe') {
 $env:PLAYWRIGHT_BROWSERS_PATH = "$root\browsers"
 Push-Location "$root\src"
 npm init -y | Out-Null
@@ -15,6 +16,9 @@ npm install --no-audit --no-fund playwright-core
 npx.cmd playwright-core install chromium --no-shell
 node -e "process.stdout.write(require('playwright-core').chromium.executablePath())" | Set-Content -NoNewline "$root\chromium-path.txt"
 Pop-Location
+}
+
+if ($env:TASK -notlike 'user-*') { exit 0 }
 
 function New-TestUser([string]$name) {
   $plain = 'Aa1!' + [guid]::NewGuid().ToString('N')

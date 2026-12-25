@@ -36,7 +36,7 @@ const unregister = (key, name) => spawnSync('reg.exe', ['delete', `${key}\\${nam
 const programFiles = [process.env.ProgramFiles, process.env['ProgramFiles(x86)']]
 const findExe = (tail) => programFiles.map((dir) => path.join(dir, tail)).find((f) => fs.existsSync(f))
 const EXES = {
-  chromium: fs.readFileSync(path.join(ROOT, 'chromium-path.txt'), 'utf8').trim(),
+  chromium: fs.existsSync(path.join(ROOT, 'chromium-path.txt')) && fs.readFileSync(path.join(ROOT, 'chromium-path.txt'), 'utf8').trim(),
   chrome: findExe('Google\\Chrome\\Application\\chrome.exe'),
   msedge: findExe('Microsoft\\Edge\\Application\\msedge.exe')
 }
@@ -226,7 +226,7 @@ async function flow(name) {
   spawnSync('taskkill', ['/pid', String(browser.child.pid), '/T', '/F'], { windowsHide: true })
 }
 
-for (const name of browserList.split(',')) await step(`${name}：整体流程`, () => flow(name))
+for (const name of browserList.split(',').filter((n) => n !== 'none')) await step(`${name}：整体流程`, () => flow(name))
 
 // 保持连接，等编排脚本用其他账号访问命名管道
 if (hold) {
