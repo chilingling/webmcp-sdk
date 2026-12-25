@@ -166,6 +166,17 @@ function isPidAlive(pid: number): boolean {
 export function killPtySession(term: Pick<IPty, 'pid' | 'kill'>): boolean {
   const pid = term.pid
   let shellKillFailed = false
+  const closePty = () => {
+    try {
+      // Windows 版 node-pty 不接受信号参数，终端未就绪时会延后抛错，下面的 catch 捕获不到，host 会随之退出
+      if (process.platform === 'win32') term.kill()
+      else term.kill('SIGHUP')
+    } catch {
+      // node-pty 侧可能已退出
+    }
+  }
+  // Windows 上 shell 先退出时 node-pty 不再关闭伪控制台，每个终端会留下一个 conhost.exe，因此先关闭再结束进程树
+  if (process.platform === 'win32') closePty()
   if (pid && pid > 0) {
     if (process.platform === 'win32') {
       try {
@@ -193,11 +204,7 @@ export function killPtySession(term: Pick<IPty, 'pid' | 'kill'>): boolean {
       }
     }
   }
-  try {
-    term.kill('SIGHUP')
-  } catch {
-    // node-pty 侧可能已退出
-  }
+  if (process.platform !== 'win32') closePty()
   if (shellKillFailed && pid && pid > 0 && isPidAlive(pid)) return false
   return true
 }
