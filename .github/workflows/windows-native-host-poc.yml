@@ -13,13 +13,14 @@ concurrency:
 
 jobs:
   poc:
-    name: ${{ matrix.task }}
-    runs-on: windows-2025
+    name: ${{ matrix.task }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        task: [wrapper, browser-chromium, browser-chrome, browser-msedge, user-flow, user-pipe]
+        os: [windows-2025, windows-11-arm]
+        task: [wrapper, browser-msedge]
     env:
       CLI_VERSION: 0.2.0-rc.1
       TASK: ${{ matrix.task }}
@@ -39,6 +40,7 @@ jobs:
         run: |
           node C:\poc\src\matrix.mjs
           node C:\poc\src\observe.mjs
+          node C:\poc\src\host.mjs
       - name: Browser flow as runner admin
         if: startsWith(matrix.task, 'browser-')
         shell: pwsh
@@ -54,6 +56,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: results-${{ matrix.task }}
+          name: results-${{ matrix.task }}-${{ matrix.os }}
           path: C:\poc\results
           retention-days: 14

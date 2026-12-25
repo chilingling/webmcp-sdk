@@ -111,19 +111,21 @@ export function processes() {
     [
       '-NoProfile',
       '-Command',
-      '[Console]::OutputEncoding=[Text.UTF8Encoding]::new(); Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine | ConvertTo-Json -Compress'
+      '[Console]::OutputEncoding=[Text.UTF8Encoding]::new(); Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name,CommandLine,@{n='Created';e={if($_.CreationDate){$_.CreationDate.ToFileTimeUtc()}else{0}}} | ConvertTo-Json -Compress'
     ],
     { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, windowsHide: true }
   )
-  return JSON.parse(out).map((p) => ({ pid: p.ProcessId, ppid: p.ParentProcessId, name: p.Name, cmd: p.CommandLine }))
+  return JSON.parse(out).map((p) => ({ pid: p.ProcessId, ppid: p.ParentProcessId, name: p.Name, cmd: p.CommandLine, created: p.Created }))
 }
 
 export function descendants(list, root) {
   const out = []
-  const walk = (pid) => {
-    for (const p of list) if (p.ppid === pid && p.pid !== pid && !out.includes(p)) out.push(p), walk(p.pid)
+  // Windows 不更新父 PID：父进程退出后 PID 可能被重用，子进程必须晚于父进程创建才算数
+  const walk = (parent) => {
+    for (const p of list) if (p.ppid === parent.pid && p.pid !== parent.pid && p.created >= parent.created && !out.includes(p)) out.push(p), walk(p)
   }
-  walk(root)
+  const top = list.find((p) => p.pid === root)
+  if (top) walk(top)
   return out
 }
 
