@@ -1,0 +1,55 @@
+name: Windows native host PoC
+
+on:
+  push:
+    branches: ['poc/windows-native-host']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-native-host-poc
+  cancel-in-progress: true
+
+jobs:
+  poc:
+    runs-on: windows-2025
+    timeout-minutes: 40
+    env:
+      CLI_VERSION: 0.2.0-rc.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Prepare tools and test users
+        shell: pwsh
+        run: ./poc/setup.ps1
+      - name: Wrapper matrix (cmd.exe, no browser)
+        if: always()
+        shell: pwsh
+        run: node C:\poc\src\matrix.mjs
+      - name: Windows shell observations
+        if: always()
+        shell: pwsh
+        run: node C:\poc\src\observe.mjs
+      - name: Browser flow as runner admin
+        if: always()
+        shell: pwsh
+        run: node C:\poc\src\browser.mjs admin chromium,chrome,msedge
+      - name: Browser flow and pipe access as standard users
+        if: always()
+        shell: pwsh
+        run: ./poc/users.ps1
+      - name: Summary
+        if: always()
+        shell: pwsh
+        run: node C:\poc\src\summary.mjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: poc-results
+          path: C:\poc\results
+          retention-days: 14
